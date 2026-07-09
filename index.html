@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dream for Speed</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game"></canvas>
+
+    <!-- ── Main menu ─────────────────────────────────────────── -->
+    <div id="menu" class="screen">
+      <div class="panel">
+        <h1 class="logo">DREAM<span>FOR</span>SPEED</h1>
+        <p class="tagline">One long run. No laps. Don't get hit.</p>
+        <label class="field">
+          <span>Racer name</span>
+          <input id="name-input" maxlength="16" placeholder="Your name" autocomplete="off" />
+        </label>
+        <div class="field">
+          <span>Pick your racer</span>
+          <div id="char-row" class="char-row"></div>
+          <canvas id="char-preview" width="360" height="220"></canvas>
+          <div id="char-name" class="char-name"></div>
+        </div>
+        <button id="join-btn" class="big-btn">JOIN THE RACE</button>
+        <div id="menu-status" class="status"></div>
+        <div class="help">
+          <b>Drive</b> W/S or ↑/↓ &nbsp;·&nbsp; <b>Steer</b> A/D or ←/→ &nbsp;·&nbsp; <b>Drift</b> Space
+          &nbsp;·&nbsp; <b>Boost</b> Shift &nbsp;·&nbsp; <b>Weapon</b> E or Click &nbsp;·&nbsp; <b>Respawn</b> R
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Lobby ─────────────────────────────────────────────── -->
+    <div id="lobby" class="screen hidden">
+      <div class="panel">
+        <h2>Starting Grid — <span class="accent">Dream Canyon Run</span></h2>
+        <p class="tagline">~4 km mountain descent · wall rides · 2 shortcuts</p>
+        <ul id="lobby-list" class="lobby-list"></ul>
+        <button id="ready-btn" class="big-btn">READY UP</button>
+        <div id="lobby-status" class="status">Race starts when everyone is ready.</div>
+      </div>
+    </div>
+
+    <!-- ── Countdown ────────────────────────────────────────── -->
+    <div id="countdown" class="screen transparent hidden">
+      <div id="countdown-num" class="countdown-num">3</div>
+    </div>
+
+    <!-- ── HUD ──────────────────────────────────────────────── -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div id="hud-rank" class="hud-rank">1<span>st</span></div>
+        <div class="hud-progress"><div id="hud-progress-fill"></div><div id="hud-progress-dots"></div></div>
+        <div id="hud-time" class="hud-time">0:00.0</div>
+      </div>
+      <div class="hud-bottom">
+        <div id="hud-weapon" class="hud-weapon"><div class="w-name">SPINNER</div><div class="w-ammo">∞</div></div>
+        <div class="hud-center">
+          <div id="hud-msg" class="hud-msg"></div>
+        </div>
+        <div class="hud-right">
+          <div class="boost-wrap"><div id="hud-boost" class="boost-fill"></div></div>
+          <div id="hud-speed" class="hud-speed">0</div>
+          <div class="hud-speed-label">km/h</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Results ──────────────────────────────────────────── -->
+    <div id="results" class="screen hidden">
+      <div class="panel">
+        <h2>Race Results</h2>
+        <ol id="results-list" class="results-list"></ol>
+        <div class="status">Back to the grid in a moment…</div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

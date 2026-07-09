@@ -1,0 +1,20 @@
+{
+  "name": "dreamforspeed",
+  "version": "0.1.0",
+  "description": "Multiplayer arcade racing — long SSX-style courses, wall rides, boost, weapons.",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k \"node server/index.js\" \"vite\"",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "preview": "npm run build && node server/index.js"
+  },
+  "dependencies": {
+    "three": "^0.165.0",
+    "ws": "^8.17.0"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "vite": "^5.2.0"
+  }
+}
