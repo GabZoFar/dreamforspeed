@@ -1,6 +1,10 @@
 // Game orchestrator: scene, loop, local physics, remote players, weapons,
 // pickups, and all net message handling during a race.
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { MSG, PHASE } from '../../shared/protocol.js';
 import { MELEE, WEAPONS } from '../../shared/weapons.js';
 import { characterById } from '../../shared/characters.js';
@@ -30,17 +34,37 @@ export class Game {
     // renderer / scene
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x101830);
-    this.scene.fog = new THREE.Fog(0x101830, 250, 900);
-    this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2200);
+    this.scene.background = new THREE.Color(0x1a1430);
+    this.scene.fog = new THREE.Fog(0x2b1e40, 260, 1050);
+    this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2600);
     this.chase = new ChaseCamera(this.camera);
 
-    const sun = new THREE.DirectionalLight(0xfff2dd, 2.2);
-    sun.position.set(180, 320, 120);
+    // low warm sun with car-following shadow box
+    this.sunDir = new THREE.Vector3(0.55, 0.62, 0.35).normalize();
+    const sun = new THREE.DirectionalLight(0xffd9b0, 2.6);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -90; sun.shadow.camera.right = 90;
+    sun.shadow.camera.top = 90; sun.shadow.camera.bottom = -90;
+    sun.shadow.camera.near = 10; sun.shadow.camera.far = 600;
+    sun.shadow.bias = -0.0005;
+    this.sun = sun;
     this.scene.add(sun);
-    this.scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x2a1f3d, 0.9));
+    this.scene.add(sun.target);
+    this.scene.add(new THREE.HemisphereLight(0x9db8ff, 0x3a2450, 0.85));
     this.scene.add(buildSky());
+
+    // post: bloom makes edge strips, pads, crystals and flames glow
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.5, 0.8);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
 
     const { group, dynamic } = buildTrackScene(this.track);
     this.scene.add(group);
@@ -346,7 +370,16 @@ export class Game {
     this.effects.update(dt, this.time);
     this.audio.setEngine(this.car.speed, this.car.boosting, racing);
 
-    this.renderer.render(this.scene, this.camera);
+    // shadow box follows the action
+    const focus = this.car.worldPos;
+    this.sun.target.position.set(focus[0], focus[1], focus[2]);
+    this.sun.position.set(
+      focus[0] + this.sunDir.x * 300,
+      focus[1] + this.sunDir.y * 300,
+      focus[2] + this.sunDir.z * 300
+    );
+
+    this.composer.render();
   }
 
   _carEvent(ev) {
@@ -558,26 +591,40 @@ export class Game {
   _resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 }
 
 function buildSky() {
-  const geo = new THREE.SphereGeometry(1800, 16, 12);
-  const colTop = new THREE.Color(0x1b2b5e);
-  const colBot = new THREE.Color(0xff8e6b);
+  const g = new THREE.Group();
+  const geo = new THREE.SphereGeometry(2100, 24, 16);
+  const colTop = new THREE.Color(0x1d1546);
+  const colMid = new THREE.Color(0xb0447c);
+  const colBot = new THREE.Color(0xff9e5e);
   const pos = geo.attributes.position;
   const cols = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i) / 1800;
-    const c = colBot.clone().lerp(colTop, Math.max(0, Math.min(1, y * 0.8 + 0.45)));
+    const y = Math.max(0, Math.min(1, pos.getY(i) / 2100 * 0.9 + 0.42));
+    const c = y < 0.5
+      ? colBot.clone().lerp(colMid, y * 2)
+      : colMid.clone().lerp(colTop, (y - 0.5) * 2);
     cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+  g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
     vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false,
-  }));
+  })));
+  // low sun disc on the horizon — bloom turns it into a glow
+  const sun = new THREE.Mesh(
+    new THREE.CircleGeometry(150, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffe0b0, fog: false, depthWrite: false })
+  );
+  sun.position.set(1050, 240, 700).normalize().multiplyScalar(1950);
+  sun.lookAt(0, 0, 0);
+  g.add(sun);
+  return g;
 }
 
 const round2 = (x) => Math.round(x * 100) / 100;

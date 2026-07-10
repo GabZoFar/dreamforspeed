@@ -8,9 +8,12 @@ export function buildCarVisual(characterId) {
   const lean = new THREE.Group();        // banking/spin animations
   group.add(lean);
 
-  const carMat = new THREE.MeshStandardMaterial({ color: ch.car, roughness: 0.4, metalness: 0.35, flatShading: true });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a2030, roughness: 0.7, flatShading: true });
-  const accentMat = new THREE.MeshStandardMaterial({ color: ch.accent, emissive: ch.accent, emissiveIntensity: 0.35, flatShading: true });
+  const carMat = new THREE.MeshPhysicalMaterial({
+    color: ch.car, roughness: 0.28, metalness: 0.55,
+    clearcoat: 0.9, clearcoatRoughness: 0.25, flatShading: true,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a2030, roughness: 0.6, metalness: 0.3, flatShading: true });
+  const accentMat = new THREE.MeshStandardMaterial({ color: ch.accent, emissive: ch.accent, emissiveIntensity: 1.1, flatShading: true });
 
   // hull
   const hull = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.55, 4.2), carMat);
@@ -77,6 +80,23 @@ export function buildCarVisual(characterId) {
   );
   tint.position.y = 0.8;
   lean.add(tint);
+
+  // underglow — bloom picks this up as a hover halo
+  const glow = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2, 5.2),
+    new THREE.MeshBasicMaterial({
+      color: ch.accent, transparent: true, opacity: 0.28,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    })
+  );
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.y = -0.12;
+  lean.add(glow);
+
+  // shadows from every solid part
+  lean.traverse((o) => {
+    if (o.isMesh && o !== tint && o !== glow && o !== flame) o.castShadow = true;
+  });
 
   return { group, lean, flame, tint, anchor, rider, ch };
 }

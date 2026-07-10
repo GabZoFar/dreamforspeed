@@ -1,17 +1,20 @@
-// Builds the visible world: road ribbons (with halfpipe walls), skirts,
-// checkpoint rings, start/finish arches, item boxes, and the canyon environment.
+// Builds the visible world: road ribbons (with halfpipe walls), skirts, glowing
+// edge strips, checkpoint rings, item boxes, and the canyon environment
+// (displaced terrain, pine forests, rock spires, crystals). All scenery is
+// placed with a road-clearance check so nothing ever intrudes on the circuit.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { profileAt, maxL, frameAt, surfaceAt } from '../../shared/trackMath.js';
 
 const C = {
-  deck: new THREE.Color(0x2c3350),
-  deckLight: new THREE.Color(0x353d61),
+  deck: new THREE.Color(0x3a4266),
+  deckLight: new THREE.Color(0x454e78),
   stripe: new THREE.Color(0xe8ecff),
   stripeAlt: new THREE.Color(0xff7a4d),
-  wall: new THREE.Color(0x4a4160),
+  wall: new THREE.Color(0x574d70),
   boost: new THREE.Color(0x27e2ff),
-  skirt: new THREE.Color(0x141828),
-  branch: new THREE.Color(0x3d3050),
+  skirt: new THREE.Color(0x2c2547),
+  branch: new THREE.Color(0x4a3b63),
 };
 
 export function buildTrackScene(track) {
@@ -22,6 +25,7 @@ export function buildTrackScene(track) {
     const road = track.roads[id];
     group.add(buildRoadMesh(road, id !== 'main'));
     group.add(buildSkirt(road));
+    group.add(buildEdgeStrips(road, id !== 'main'));
   }
 
   // Checkpoint rings on the main road
@@ -31,15 +35,15 @@ export function buildTrackScene(track) {
     group.add(ring);
     dynamic.rings.push(ring);
   }
-  group.add(buildArch(main, track.startS + 6, 0x2de1c2, 'START'));
-  group.add(buildArch(main, track.finishS, 0xffd166, 'FINISH'));
+  group.add(buildArch(main, track.startS + 6, 0x2de1c2));
+  group.add(buildArch(main, track.finishS, 0xffd166));
 
   // Item boxes
   const boxGeo = new THREE.OctahedronGeometry(1.05);
   for (const b of track.itemBoxes) {
     const surf = surfaceAt(track.roads[b.roadId], b.s, b.l);
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x9b5cff, emissive: 0x7a2dff, emissiveIntensity: 0.8,
+      color: 0x9b5cff, emissive: 0x7a2dff, emissiveIntensity: 1.6,
       metalness: 0.3, roughness: 0.25, transparent: true, opacity: 0.95,
     });
     const mesh = new THREE.Mesh(boxGeo, mat);
@@ -112,11 +116,50 @@ function buildRoadMesh(road, isBranch) {
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide,
+    vertexColors: true, roughness: 0.8, metalness: 0.08, side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = false;
+  mesh.receiveShadow = true;
   return mesh;
+}
+
+// Thin glowing ribbons along both drivable edges — Wipeout-style track lighting.
+function buildEdgeStrips(road, isBranch) {
+  const sm = road.samples;
+  const pos = [], idx = [];
+  const color = isBranch ? 0xd98a3c : 0x2fc9ab;
+  let prev = null;
+  for (let i = 0; i < sm.length; i += 2) {
+    const a = sm[i];
+    const verts = [];
+    for (const side of [-1, 1]) {
+      const lim = a.width / 2 + ((side > 0 ? a.rR : a.rL) > 0.01 ? (side > 0 ? a.rR : a.rL) * 1.9 : 0);
+      for (const off of [0.85, 0.15]) {
+        const prof = profileAt(a.width, a.rL, a.rR, side * (lim - off));
+        verts.push(pos.length / 3);
+        pos.push(
+          a.pos[0] + a.B[0] * prof.off[0] + a.N[0] * (prof.off[1] + 0.09),
+          a.pos[1] + a.B[1] * prof.off[0] + a.N[1] * (prof.off[1] + 0.09) + 0.0,
+          a.pos[2] + a.B[2] * prof.off[0] + a.N[2] * (prof.off[1] + 0.09)
+        );
+      }
+    }
+    if (prev && !a.gap && !sm[Math.max(0, i - 2)].gap) {
+      for (let e = 0; e < 2; e++) {
+        const [a0, b0] = [prev[e * 2], prev[e * 2 + 1]];
+        const [a1, b1] = [verts[e * 2], verts[e * 2 + 1]];
+        idx.push(a0, b0, a1, a1, b0, b1);
+      }
+    }
+    prev = verts;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  const mat = new THREE.MeshBasicMaterial({
+    color, side: THREE.DoubleSide, transparent: true, opacity: 0.85,
+  });
+  return new THREE.Mesh(geo, mat);
 }
 
 function buildSkirt(road) {
@@ -164,7 +207,7 @@ function buildRing(road, s, color) {
   const r = fr.width / 2 + 2.5;
   const geo = new THREE.TorusGeometry(r, 0.45, 8, 40);
   const mat = new THREE.MeshStandardMaterial({
-    color, emissive: color, emissiveIntensity: 1.2, transparent: true, opacity: 0.85,
+    color, emissive: color, emissiveIntensity: 2.0, transparent: true, opacity: 0.85,
   });
   const mesh = new THREE.Mesh(geo, mat);
   const center = new THREE.Vector3().fromArray(fr.pos).addScaledVector(new THREE.Vector3().fromArray(fr.N), r * 0.55);
@@ -178,7 +221,7 @@ function buildRing(road, s, color) {
   return mesh;
 }
 
-function buildArch(road, s, color, label) {
+function buildArch(road, s, color) {
   const fr = frameAt(road, s);
   const g = new THREE.Group();
   const B = new THREE.Vector3().fromArray(fr.B);
@@ -186,7 +229,7 @@ function buildArch(road, s, color, label) {
   const base = new THREE.Vector3().fromArray(fr.pos);
   const half = fr.width / 2 + 1;
   const mat = new THREE.MeshStandardMaterial({ color: 0x222a44, roughness: 0.6 });
-  const glow = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.4 });
+  const glow = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 2.2 });
   const poleGeo = new THREE.CylinderGeometry(0.5, 0.7, 9, 8);
   for (const side of [-1, 1]) {
     const pole = new THREE.Mesh(poleGeo, mat);
@@ -202,64 +245,220 @@ function buildArch(road, s, color, label) {
   return g;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Environment
+// ─────────────────────────────────────────────────────────────────────────────
+
 function buildEnvironment(track) {
   const g = new THREE.Group();
-  const main = track.roads.main;
   const rand = mulberry32(1234);
 
-  // canyon rocks & mesas along the course
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x5a4a6e, roughness: 1, flatShading: true });
-  const rockMat2 = new THREE.MeshStandardMaterial({ color: 0x71586b, roughness: 1, flatShading: true });
-  const rockGeo = new THREE.ConeGeometry(1, 1, 6);
-  const rocks = [];
+  // Flat list of road points for scenery clearance tests
+  const roadPts = [];
   let minY = Infinity;
-  for (let i = 0; i < main.samples.length; i += 6) {
-    const smp = main.samples[i];
-    minY = Math.min(minY, smp.pos[1]);
-    for (let j = 0; j < 2; j++) {
-      const side = rand() > 0.5 ? 1 : -1;
-      const dist = 45 + rand() * 160;
-      const h = 25 + rand() * 90;
-      const r = 10 + rand() * 30;
-      const p = [
-        smp.pos[0] + smp.B[0] * side * dist + (rand() - 0.5) * 60,
-        0, // set later relative to floor
-        smp.pos[2] + smp.B[2] * side * dist + (rand() - 0.5) * 60,
-      ];
-      rocks.push({ p, h, r, m: rand() > 0.5 ? 0 : 1, baseY: smp.pos[1] - 60 - rand() * 30 });
+  for (const id of Object.keys(track.roads)) {
+    for (const s of track.roads[id].samples) {
+      roadPts.push({ x: s.pos[0], y: s.pos[1], z: s.pos[2], r: s.width / 2 + Math.max(s.rL, s.rR) * 1.9 });
+      minY = Math.min(minY, s.pos[1]);
     }
   }
-  const floorY = minY - 70;
-  for (const rk of rocks) {
-    const mesh = new THREE.Mesh(rockGeo, rk.m ? rockMat2 : rockMat);
-    mesh.position.set(rk.p[0], Math.max(floorY, rk.baseY) + rk.h / 2 - 4, rk.p[2]);
-    mesh.scale.set(rk.r, rk.h, rk.r);
-    mesh.rotation.y = rand() * Math.PI;
-    g.add(mesh);
+  // clearance: horizontal distance from every road point, ignoring far-below scenery
+  const clearOf = (x, z, margin, topY) => {
+    for (const p of roadPts) {
+      const dx = x - p.x, dz = z - p.z;
+      if (dx * dx + dz * dz < (p.r + margin) ** 2) {
+        if (topY === undefined || topY > p.y - 30) return false;
+      }
+    }
+    return true;
+  };
+
+  const bounds = getBounds(track.roads.main);
+  const floorY = minY - 65;
+
+  // ── Terrain: displaced canyon floor with height-based coloring
+  const size = bounds.size * 2.6;
+  const seg = 110;
+  const terrGeo = new THREE.PlaneGeometry(size, size, seg, seg);
+  terrGeo.rotateX(-Math.PI / 2);
+  const tp = terrGeo.attributes.position;
+  const tCol = new Float32Array(tp.count * 3);
+  const sand = new THREE.Color(0x3a2f52);
+  const rockLow = new THREE.Color(0x4c3b63);
+  const rockHigh = new THREE.Color(0x76537a);
+  const noise = makeNoise2D(rand);
+  for (let i = 0; i < tp.count; i++) {
+    const x = tp.getX(i) + bounds.cx, z = tp.getZ(i) + bounds.cz;
+    let h =
+      noise(x * 0.004, z * 0.004) * 18 +
+      noise(x * 0.012, z * 0.012) * 7 +
+      noise(x * 0.045, z * 0.045) * 2;
+    tp.setX(i, x);
+    tp.setZ(i, z);
+    tp.setY(i, floorY + h);
+    const k = Math.max(0, Math.min(1, (h + 20) / 45));
+    const c = sand.clone().lerp(rockLow, k).lerp(rockHigh, Math.max(0, k - 0.55));
+    tCol[i * 3] = c.r; tCol[i * 3 + 1] = c.g; tCol[i * 3 + 2] = c.b;
   }
+  terrGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
+  terrGeo.computeVertexNormals();
+  const terrain = new THREE.Mesh(terrGeo, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 1, flatShading: true,
+  }));
+  terrain.receiveShadow = true;
+  g.add(terrain);
 
-  // canyon floor
-  const bounds = getBounds(main);
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(bounds.size * 2.4, bounds.size * 2.4),
-    new THREE.MeshStandardMaterial({ color: 0x241f36, roughness: 1 })
+  // ── Distant mountain silhouettes (a ring well outside the course)
+  const mountains = [];
+  for (let i = 0; i < 42; i++) {
+    const a = (i / 42) * Math.PI * 2;
+    const dist = bounds.size * (1.15 + rand() * 0.3);
+    const h = 120 + rand() * 220;
+    const geo = new THREE.ConeGeometry(60 + rand() * 90, h, 5);
+    geo.translate(bounds.cx + Math.cos(a) * dist, floorY + h / 2, bounds.cz + Math.sin(a) * dist);
+    geo.rotateY(rand() * Math.PI);
+    mountains.push(colorize(geo, new THREE.Color(0x2a1d4d).lerp(new THREE.Color(0x4a2f67), rand())));
+  }
+  g.add(staticMesh(mergeGeometries(mountains), { flatShading: true }));
+
+  // ── Rock spires: displaced cones rising from the terrain near (never on) the track
+  const rockGeos = [];
+  const rockPalette = [new THREE.Color(0x6b4a85), new THREE.Color(0x8a5570), new THREE.Color(0x4a3d70)];
+  const main = track.roads.main;
+  for (let i = 0; i < main.samples.length; i += 10) {
+    const smp = main.samples[i];
+    for (let j = 0; j < 2; j++) {
+      const side = rand() > 0.5 ? 1 : -1;
+      const dist = 50 + rand() * 150;
+      const x = smp.pos[0] + smp.B[0] * side * dist + (rand() - 0.5) * 70;
+      const z = smp.pos[2] + smp.B[2] * side * dist + (rand() - 0.5) * 70;
+      const h = 28 + rand() * 85;
+      const baseY = smp.pos[1] - 55 - rand() * 20;
+      const topY = Math.max(floorY, baseY) + h;
+      if (!clearOf(x, z, 22, topY)) continue;
+      const geo = new THREE.ConeGeometry(9 + rand() * 22, h, 6, 3);
+      displace(geo, rand, 0.16);
+      geo.rotateY(rand() * Math.PI);
+      geo.translate(x, Math.max(floorY, baseY) + h / 2 - 5, z);
+      rockGeos.push(colorize(geo, rockPalette[Math.floor(rand() * 3)].clone().offsetHSL(0, 0, (rand() - 0.5) * 0.06)));
+    }
+  }
+  const rocks = staticMesh(mergeGeometries(rockGeos), { flatShading: true });
+  rocks.castShadow = true;
+  g.add(rocks);
+
+  // ── Pine forest: stylized trees on the terrain, clear of every road
+  const treeGeos = [];
+  const trunkCol = new THREE.Color(0x4a3345);
+  const pineCols = [new THREE.Color(0x1e5f63), new THREE.Color(0x2a7f6a), new THREE.Color(0x1b4b5e)];
+  let planted = 0;
+  for (let tries = 0; tries < 2600 && planted < 420; tries++) {
+    const i = Math.floor(rand() * main.samples.length);
+    const smp = main.samples[i];
+    const side = rand() > 0.5 ? 1 : -1;
+    const dist = 26 + rand() * 130;
+    const x = smp.pos[0] + smp.B[0] * side * dist + (rand() - 0.5) * 50;
+    const z = smp.pos[2] + smp.B[2] * side * dist + (rand() - 0.5) * 50;
+    // ground height from the same noise the terrain used
+    const h =
+      noise(x * 0.004, z * 0.004) * 18 +
+      noise(x * 0.012, z * 0.012) * 7 +
+      noise(x * 0.045, z * 0.045) * 2;
+    const groundY = floorY + h;
+    // trees only well below the road deck or far to the side
+    const scale = 0.8 + rand() * 1.7;
+    const topY = groundY + 11 * scale;
+    if (!clearOf(x, z, 13, topY)) continue;
+    planted++;
+    const trunk = new THREE.CylinderGeometry(0.45 * scale, 0.7 * scale, 4 * scale, 5);
+    trunk.translate(x, groundY + 2 * scale, z);
+    treeGeos.push(colorize(trunk, trunkCol));
+    const col = pineCols[Math.floor(rand() * 3)].clone().offsetHSL(0, 0, (rand() - 0.5) * 0.05);
+    for (let tier = 0; tier < 3; tier++) {
+      const tr = (3.4 - tier * 0.9) * scale;
+      const th = 3.6 * scale;
+      const cone = new THREE.ConeGeometry(tr, th, 6);
+      cone.translate(x, groundY + (3.2 + tier * 2.4) * scale, z);
+      treeGeos.push(colorize(cone, col));
+    }
+  }
+  const forest = staticMesh(mergeGeometries(treeGeos), { flatShading: true });
+  forest.castShadow = true;
+  g.add(forest);
+
+  // ── Crystals: glowing landmarks at the shortcut splits and landings
+  const crystalSpots = [];
+  for (const id of ['shortcutA', 'shortcutB']) {
+    const b = track.roads[id];
+    for (const s of [10, b.length * 0.5, b.length - 15]) {
+      const fr = frameAt(b, Math.max(0, Math.min(b.length - 1, s)));
+      for (const side of [-1, 1]) {
+        crystalSpots.push({
+          x: fr.pos[0] + fr.B[0] * side * (fr.width / 2 + 4),
+          y: fr.pos[1],
+          z: fr.pos[2] + fr.B[2] * side * (fr.width / 2 + 4),
+        });
+      }
+    }
+  }
+  const crystalGeos = [];
+  for (const spot of crystalSpots) {
+    for (let i = 0; i < 3; i++) {
+      const cg = new THREE.OctahedronGeometry(0.7 + rand() * 1.2);
+      cg.scale(1, 2.2 + rand(), 1);
+      cg.rotateZ((rand() - 0.5) * 0.5);
+      cg.rotateY(rand() * Math.PI);
+      cg.translate(spot.x + (rand() - 0.5) * 3, spot.y + 1 + rand(), spot.z + (rand() - 0.5) * 3);
+      crystalGeos.push(cg);
+    }
+  }
+  const crystals = new THREE.Mesh(
+    mergeGeometries(crystalGeos),
+    new THREE.MeshStandardMaterial({
+      color: 0x7be8ff, emissive: 0x38d7ff, emissiveIntensity: 2.4,
+      roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.92,
+    })
   );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(bounds.cx, floorY, bounds.cz);
-  g.add(floor);
+  g.add(crystals);
 
-  // clouds
-  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xdde6ff, transparent: true, opacity: 0.5 });
+  // ── Clouds
+  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffd9c9, transparent: true, opacity: 0.35, fog: false });
   for (let i = 0; i < 26; i++) {
-    const cl = new THREE.Mesh(new THREE.BoxGeometry(30 + rand() * 60, 4, 16 + rand() * 30), cloudMat);
+    const cl = new THREE.Mesh(new THREE.BoxGeometry(40 + rand() * 80, 4, 18 + rand() * 36), cloudMat);
     cl.position.set(
-      bounds.cx + (rand() - 0.5) * bounds.size * 2,
-      80 + rand() * 140,
-      bounds.cz + (rand() - 0.5) * bounds.size * 2
+      bounds.cx + (rand() - 0.5) * bounds.size * 2.2,
+      90 + rand() * 160,
+      bounds.cz + (rand() - 0.5) * bounds.size * 2.2
     );
     g.add(cl);
   }
   return g;
+}
+
+function colorize(geo, color) {
+  const n = geo.attributes.position.count;
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    arr[i * 3] = color.r; arr[i * 3 + 1] = color.g; arr[i * 3 + 2] = color.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return geo.toNonIndexed();
+}
+
+function staticMesh(geo, opts = {}) {
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.95, ...opts,
+  }));
+}
+
+function displace(geo, rand, amount) {
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const k = 1 + (rand() - 0.5) * amount * 2;
+    p.setX(i, p.getX(i) * k);
+    p.setZ(i, p.getZ(i) * k);
+  }
 }
 
 function getBounds(road) {
@@ -280,6 +479,21 @@ function mulberry32(a) {
   };
 }
 
+// Value-noise with smooth interpolation — good enough for terrain
+function makeNoise2D(rand) {
+  const size = 64;
+  const grid = new Float32Array(size * size);
+  for (let i = 0; i < grid.length; i++) grid[i] = rand() * 2 - 1;
+  const at = (ix, iz) => grid[((iz % size + size) % size) * size + ((ix % size + size) % size)];
+  const fade = (t) => t * t * (3 - 2 * t);
+  return (x, z) => {
+    const ix = Math.floor(x), iz = Math.floor(z);
+    const fx = fade(x - ix), fz = fade(z - iz);
+    const a = at(ix, iz), b = at(ix + 1, iz), c = at(ix, iz + 1), d = at(ix + 1, iz + 1);
+    return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+  };
+}
+
 // per-frame animation of dynamic pieces
 export function animateTrack(dynamic, dt) {
   dynamic.time += dt;
@@ -290,6 +504,6 @@ export function animateTrack(dynamic, dt) {
     b.mesh.rotation.x = Math.sin(t * 1.5) * 0.3;
   }
   for (const r of dynamic.rings) {
-    r.material.emissiveIntensity = 1.0 + Math.sin(t * 3) * 0.4;
+    r.material.emissiveIntensity = 1.6 + Math.sin(t * 3) * 0.6;
   }
 }

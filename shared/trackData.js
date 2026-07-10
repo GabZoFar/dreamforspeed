@@ -124,7 +124,7 @@ const SHORTCUT_B = [
   // ghost point just past the lip keeps the spline tangent pointing UP at
   // launch (otherwise Catmull-Rom smooths the lip down toward the landing)
   { f: 0.36, side: 10, up: 17, width: 9, gap: true },
-  { f: 0.48, side: 10, up: 3, width: 18 },              // wide landing apron over the serpentine
+  { f: 0.58, side: 10, up: 3, width: 18 },              // wide landing apron over the serpentine
   { f: 0.80, side: 5, up: 7, width: 12 },               // stays elevated, drops at the rejoin
 ];
 

@@ -191,3 +191,6 @@ function fmtTime(ms) {
 }
 
 showScreen('menu');
+
+// debug/automation handle (used by headless tests)
+window.__dfs = { game, net, input };

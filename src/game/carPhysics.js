@@ -10,29 +10,29 @@ import {
 
 const G = 20;                 // arcade gravity — tuned so the main gorge jump clears at cruise speed and shortcut B needs boost
 export const TUNE = {
-  accel: 26,
-  brake: 34,
+  accel: 36,
+  brake: 42,
   reverseMax: 12,
-  maxSpeed: 46,               // m/s (~165 km/h)
-  boostMaxSpeed: 62,
-  boostAccel: 30,
-  drag: 0.0075,               // quadratic
-  gripRoad: 9.5,              // lateral velocity damping (1/s)
-  gripDrift: 2.6,
-  maxLatAccel: 32,            // tire force cap (m/s²) — sets high-speed turn radius
-  maxLatDrift: 15,
-  selfAlign: 3.2,             // slip angle relaxation (1/s) while gripping
-  selfAlignDrift: 1.1,
-  steerRate: 1.9,             // rad/s at low speed
+  maxSpeed: 56,               // m/s (~200 km/h)
+  boostMaxSpeed: 78,          // ~280 km/h
+  boostAccel: 42,
+  drag: 0.006,                // quadratic
+  gripRoad: 11,               // lateral velocity damping (1/s)
+  gripDrift: 2.8,
+  maxLatAccel: 42,            // tire force cap (m/s²) — sets high-speed turn radius
+  maxLatDrift: 18,
+  selfAlign: 4.0,             // slip angle relaxation (1/s) while gripping
+  selfAlignDrift: 1.2,
+  steerRate: 2.6,             // rad/s at low speed
   steerDriftBonus: 1.5,
   airSteer: 1.2,
-  driftChargeRate: 0.55,      // boost meter per second while drift-turning
-  driftBurst: 7,              // m/s on a charged drift release
-  padBurst: 9,
+  driftChargeRate: 0.6,       // boost meter per second while drift-turning
+  driftBurst: 9,              // m/s on a charged drift release
+  padBurst: 12,
   padMeter: 0.3,
   airMeterRate: 0.22,         // meter per second of airtime (paid on clean landing)
-  stickAssist: 14,            // artificial downforce baseline
-  wallSpeedMin: 13,           // below this on a steep wall you slide off
+  stickAssist: 16,            // artificial downforce baseline
+  wallSpeedMin: 14,           // below this on a steep wall you slide off
 };
 
 export class CarPhysics {
@@ -173,7 +173,7 @@ export class CarPhysics {
 
     // steering sets the slip angle; tires constantly relax it back to zero, so
     // holding steer reaches an equilibrium slip instead of spiraling out
-    const speedFactor = 1 / (1 + speed * 0.02);
+    const speedFactor = 1 / (1 + speed * 0.014);
     const rate = TUNE.steerRate * (this.drifting ? TUNE.steerDriftBonus : 1) * speedFactor;
     this.heading += steer * rate * dt;
     const align = this.drifting ? TUNE.selfAlignDrift : TUNE.selfAlign;
