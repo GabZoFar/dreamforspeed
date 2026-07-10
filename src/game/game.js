@@ -191,8 +191,9 @@ export class Game {
         this.weapon = m.weapon;
         this.ammo = m.ammo;
         this.hud.setWeapon(this.weapon, this.ammo);
-        this.hud.message(WEAPONS[m.weapon].name + '!', 1600);
+        this.hud.message(`${WEAPONS[m.weapon].name.toUpperCase()} — PRESS E!`, 2400);
         this.audio.pickup();
+        this.chase.addShake(0.15);
       }
     });
     net.on(MSG.PICKUP_RESPAWN, (m) => {
@@ -420,8 +421,15 @@ export class Game {
       if (!dyn || !dyn.mesh.visible) continue;
       const bp = dyn.mesh.position;
       const dx = bp.x - p[0], dy = bp.y - p[1], dz = bp.z - p[2];
-      if (dx * dx + dy * dy + dz * dz < 3.1 * 3.1) {
-        if (this.weapon) continue; // already holding — leave the box
+      if (dx * dx + dy * dy + dz * dz < 4.2 * 4.2) {
+        if (this.weapon) {
+          // already holding — leave the box, but say why nothing happened
+          if (this.time - (this.slotFullMsgAt || 0) > 3) {
+            this.slotFullMsgAt = this.time;
+            this.hud.message('SLOT FULL — PRESS E TO USE IT', 1600);
+          }
+          continue;
+        }
         dyn.mesh.visible = false;  // optimistic; server confirms
         this.net.send({ t: MSG.PICKUP, boxId: b.id });
       }

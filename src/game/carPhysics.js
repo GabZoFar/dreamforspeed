@@ -344,6 +344,9 @@ export class CarPhysics {
       const side = pr.l >= 0 ? 1 : -1;
       if (Math.abs(pr.l) > maxL(fr, side) + 1) continue;
       if (fr.gap) continue;
+      // no free distance: sections of the course stack vertically, so falling
+      // off an early section must not land you on a late one
+      if (courseProgress(this.track, id, pr.s) > this.progress + 250) continue;
       if (!best || Math.abs(pr.h) < Math.abs(best.pr.h)) best = { id, road, pr };
     }
     if (best) {

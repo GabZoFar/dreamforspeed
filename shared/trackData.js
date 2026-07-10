@@ -16,6 +16,16 @@ function compile(startPos, startHeading, steps) {
   let h = startHeading * DEG;
   const points = [{ p: [x, y, z], ...stripMotion(steps[0]) }];
   const marks = {};
+  // a boost flag on a long step means a short pad at its start, not a
+  // 100m-long glowing carpet — split such steps
+  steps = steps.flatMap((st) => {
+    if (!st.boost || !st.len || st.len <= 30 || st.gap) return [st];
+    const k = 24 / st.len;
+    return [
+      { ...st, len: 24, turn: (st.turn || 0) * k, dy: (st.dy || 0) * k },
+      { ...st, boost: false, len: st.len - 24, turn: (st.turn || 0) * (1 - k), dy: (st.dy || 0) * (1 - k) },
+    ];
+  });
   for (const st of steps) {
     if (st.mark) { marks[st.mark] = { pos: [x, y, z], heading: h / DEG }; continue; }
     // gap/boost flags cover the step's span → they belong on its START point
@@ -50,20 +60,20 @@ const MAIN_STEPS = [
   { len: 120, dy: -12, width: 18 },
   // ── Sweepers: fast banked S-curves
   { len: 110, turn: 45, dy: -6, roll: -14, width: W },
-  { len: 110, turn: -70, dy: -6, roll: 16, width: W },
+  { len: 110, turn: -70, dy: -6, roll: 16, width: W, boost: true },
   { len: 100, turn: 55, dy: -5, roll: -14, width: W },
   { len: 90, turn: 0, dy: -3, roll: 0, width: W, boost: true },
   // ── Canyon Halfpipe: walls rise, ride them through the bends
   { len: 90, turn: 10, dy: -4, width: 15, rL: 7, rR: 7 },
-  { len: 110, turn: 60, dy: -5, width: 14, rL: 9, rR: 9 },
+  { len: 110, turn: 60, dy: -5, width: 14, rL: 9, rR: 9, boost: true },
   { len: 110, turn: -75, dy: -5, width: 14, rL: 10, rR: 10 },
-  { len: 100, turn: 45, dy: -4, width: 14, rL: 9, rR: 9 },
+  { len: 100, turn: 45, dy: -4, width: 14, rL: 9, rR: 9, boost: true },
   { len: 90, turn: -20, dy: -4, width: 15, rL: 7, rR: 7 },
   { mark: 'splitA' }, // shortcut A leaves here (over the ridge)
   // ── The Long Bend: main route swings wide around a bluff (~215°)
-  { len: 120, turn: 20, dy: -4, width: W, rL: 4, rR: 4 },
+  { len: 120, turn: 20, dy: -4, width: W, rL: 4, rR: 4, boost: true },
   { len: 110, turn: 55, dy: -3, roll: -18, width: W },
-  { len: 110, turn: 65, dy: -3, roll: -22, width: W },
+  { len: 110, turn: 65, dy: -3, roll: -22, width: W, boost: true },
   { len: 110, turn: 55, dy: -3, roll: -16, width: W },
   { len: 110, turn: 20, dy: -4, width: W, boost: true },
   { mark: 'joinA' }, // shortcut A lands here
@@ -74,22 +84,22 @@ const MAIN_STEPS = [
   { len: 90, turn: 0, dy: -14, width: 18 },            // landing slope
   // ── Twisty Descent: rhythm section
   { len: 85, turn: -50, dy: -6, roll: 14, width: 15 },
-  { len: 85, turn: 55, dy: -6, roll: -14, width: 15 },
+  { len: 85, turn: 55, dy: -6, roll: -14, width: 15, boost: true },
   { len: 85, turn: -55, dy: -6, roll: 14, width: 15 },
   { len: 85, turn: 40, dy: -5, roll: -10, width: 15 },
   { mark: 'splitB' }, // shortcut B: boost-gap over the serpentine
   // ── Serpentine Flats: main route winds along the river
-  { len: 100, turn: -60, dy: -3, width: W },
+  { len: 100, turn: -60, dy: -3, width: W, boost: true },
   { len: 95, turn: 75, dy: -2, width: W },
-  { len: 95, turn: -75, dy: -2, width: W },
-  { len: 95, turn: 60, dy: -3, width: W, boost: true },
-  { len: 90, turn: -30, dy: -2, width: W },
+  { len: 95, turn: -75, dy: -2, width: W, boost: true },
+  { len: 95, turn: 60, dy: -3, width: W },
+  { len: 90, turn: -30, dy: -2, width: W, boost: true },
   { mark: 'joinB' }, // shortcut B lands here
   // ── The Spiral: full-tilt halfpipe corkscrew down the final cliff
   { len: 90, turn: 20, dy: -4, width: 14, rL: 8, rR: 8 },
-  { len: 100, turn: 80, dy: -7, width: 13, rL: 11, rR: 11 },
+  { len: 100, turn: 80, dy: -7, width: 13, rL: 11, rR: 11, boost: true },
   { len: 100, turn: 85, dy: -8, width: 13, rL: 12, rR: 12 },
-  { len: 100, turn: 80, dy: -7, width: 13, rL: 11, rR: 11 },
+  { len: 100, turn: 80, dy: -7, width: 13, rL: 11, rR: 11, boost: true },
   { len: 90, turn: 30, dy: -5, width: 14, rL: 8, rR: 8 },
   // ── Home Straight
   { len: 110, turn: 0, dy: -3, width: 19, boost: true },

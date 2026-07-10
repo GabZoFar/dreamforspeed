@@ -38,16 +38,17 @@ export function buildTrackScene(track) {
   group.add(buildArch(main, track.startS + 6, 0x2de1c2));
   group.add(buildArch(main, track.finishS, 0xffd166));
 
-  // Item boxes
-  const boxGeo = new THREE.OctahedronGeometry(1.05);
+  // Item boxes: spinning "?" crates, unmistakably pickups
+  const boxGeo = new THREE.BoxGeometry(1.9, 1.9, 1.9);
+  const qTex = questionTexture();
   for (const b of track.itemBoxes) {
     const surf = surfaceAt(track.roads[b.roadId], b.s, b.l);
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x9b5cff, emissive: 0x7a2dff, emissiveIntensity: 1.6,
-      metalness: 0.3, roughness: 0.25, transparent: true, opacity: 0.95,
+      map: qTex, emissive: 0xa64dff, emissiveIntensity: 0.55, emissiveMap: qTex,
+      metalness: 0.2, roughness: 0.3, transparent: true, opacity: 0.96,
     });
     const mesh = new THREE.Mesh(boxGeo, mat);
-    mesh.position.fromArray(surf.pos).addScaledVector(new THREE.Vector3().fromArray(surf.n), 1.3);
+    mesh.position.fromArray(surf.pos).addScaledVector(new THREE.Vector3().fromArray(surf.n), 1.6);
     group.add(mesh);
     dynamic.boxes.set(b.id, { mesh, available: true, baseY: 0 });
   }
@@ -262,12 +263,13 @@ function buildEnvironment(track) {
       minY = Math.min(minY, s.pos[1]);
     }
   }
-  // clearance: horizontal distance from every road point, ignoring far-below scenery
+  // clearance: horizontal distance from every road point (margin must include
+  // the scenery's own footprint radius); scenery far below a road is allowed
   const clearOf = (x, z, margin, topY) => {
     for (const p of roadPts) {
       const dx = x - p.x, dz = z - p.z;
       if (dx * dx + dz * dz < (p.r + margin) ** 2) {
-        if (topY === undefined || topY > p.y - 30) return false;
+        if (topY === undefined || topY > p.y - 35) return false;
       }
     }
     return true;
@@ -333,10 +335,12 @@ function buildEnvironment(track) {
       const x = smp.pos[0] + smp.B[0] * side * dist + (rand() - 0.5) * 70;
       const z = smp.pos[2] + smp.B[2] * side * dist + (rand() - 0.5) * 70;
       const h = 28 + rand() * 85;
+      const radius = 9 + rand() * 22;
       const baseY = smp.pos[1] - 55 - rand() * 20;
       const topY = Math.max(floorY, baseY) + h;
-      if (!clearOf(x, z, 22, topY)) continue;
-      const geo = new THREE.ConeGeometry(9 + rand() * 22, h, 6, 3);
+      // clearance must include the spire's own footprint (plus displacement slack)
+      if (!clearOf(x, z, radius * 1.25 + 10, topY)) continue;
+      const geo = new THREE.ConeGeometry(radius, h, 6, 3);
       displace(geo, rand, 0.16);
       geo.rotateY(rand() * Math.PI);
       geo.translate(x, Math.max(floorY, baseY) + h / 2 - 5, z);
@@ -365,10 +369,10 @@ function buildEnvironment(track) {
       noise(x * 0.012, z * 0.012) * 7 +
       noise(x * 0.045, z * 0.045) * 2;
     const groundY = floorY + h;
-    // trees only well below the road deck or far to the side
+    // trees only well below the road deck or far to the side; include canopy radius
     const scale = 0.8 + rand() * 1.7;
     const topY = groundY + 11 * scale;
-    if (!clearOf(x, z, 13, topY)) continue;
+    if (!clearOf(x, z, 3.4 * scale + 9, topY)) continue;
     planted++;
     const trunk = new THREE.CylinderGeometry(0.45 * scale, 0.7 * scale, 4 * scale, 5);
     trunk.translate(x, groundY + 2 * scale, z);
@@ -433,6 +437,28 @@ function buildEnvironment(track) {
     g.add(cl);
   }
   return g;
+}
+
+function questionTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 128, 128);
+  grad.addColorStop(0, '#7a2dff');
+  grad.addColorStop(1, '#b84dff');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 7;
+  ctx.strokeRect(6, 6, 116, 116);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 86px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('?', 64, 70);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function colorize(geo, color) {
